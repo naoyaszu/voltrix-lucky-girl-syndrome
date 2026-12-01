@@ -2,6 +2,7 @@ import csv
 import json
 import serial
 import time
+import numpy as np
 from pathlib import Path
 
 
@@ -18,7 +19,7 @@ CSV_FILE = DATA_DIR / "voltrix_dataset.csv"
 FIELDS = [
     "temp",
     "hum",
-    "distance",
+    "obstacle",
     "light_room",
     "light_load",
     "motion",
@@ -88,12 +89,13 @@ def main():
                         continue
 
                     if any(
-                        not isinstance(sensor[key], (int, float))
-                        or isinstance(sensor[key], bool)
+                        isinstance(sensor[key], bool)
+                        or not isinstance(sensor[key], (int, float))
+                        or not np.isfinite(sensor[key])
                         for key in required_fields
                     ):
                         print(
-                            "Data bukan numerik, dilewati:",
+                            "Data bukan numerik atau tidak valid, dilewati:",
                             sensor
                         )
                         continue
@@ -101,6 +103,20 @@ def main():
                     if sensor["motion"] not in (0, 1):
                         print(
                             "Nilai motion tidak valid, dilewati:",
+                            sensor
+                        )
+                        continue
+
+                    if sensor["obstacle"] not in (0,1):
+                        print(
+                            "Nilai obstacle tidak valid, dilewati:",
+                            sensor
+                        )
+                        continue
+
+                    if sensor["idle_sec"] < 0:
+                        print(
+                            "Nilai idle_sec negatif, dilewati:",
                             sensor
                         )
                         continue
@@ -124,7 +140,9 @@ def main():
         print("\nPengumpulan data dihentikan.")
 
     finally:
-        ser.close()
+        if ser.is_open:
+            ser.close()
+            print("Koneksi serial ditutup.")
 
 
 if __name__ == "__main__":
