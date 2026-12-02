@@ -1,19 +1,3 @@
-"""
-VOLTRIX - Dashboard Streamlit (Stage 3: AI + IoT)
-=================================================
-Sensor (ESP32) -> MQTT -> Model ML (klasifikasi Hemat / Normal / Boros) -> Dashboard
-
-Fitur dashboard:
-  1. Data sensor real-time  : temp, hum, light_room, light_load, motion, idle_sec
-  2. Label prediksi + confidence (+ probabilitas per kelas)
-  3. Grafik historis (Plotly)
-  4. Estimasi kWh & biaya (beban dideteksi ON/OFF dari LDR light_load)
-  5. Riwayat peringatan "Boros"
-  6. Mode Simulasi (tanpa MQTT / tanpa hardware)
-
-Jalankan:  streamlit run app.py
-"""
-
 import json
 import os
 import queue
@@ -29,9 +13,9 @@ import streamlit as st
 import base64
 
 IMAGES = {
-    "Hemat": "images/hemat.png",
-    "Normal": "images/normal.png",
-    "Boros": "images/boros.png",
+    "Hemat": "python/images/hemat.png",
+    "Normal": "python/images/normal.png",
+    "Boros": "python/images/boros.png",
 }
 
 @st.cache_data(show_spinner=False)
@@ -53,7 +37,7 @@ ALERT_LABEL = "Boros"
 MAX_HISTORY = 3000
 RNG = np.random.default_rng()
 
-st.set_page_config(page_title="VOLTRIX Dashboard", page_icon="images/logo.png", layout="wide")
+st.set_page_config(page_title="VOLTRIX Dashboard", page_icon="python/images/logo.png", layout="wide")
 
 
 def secret(key, default=""):
@@ -450,15 +434,17 @@ def render(mode, bundle, P, window, source):
         pct = (S.waste_kwh / total * 100) if total > 0 else 0
         k = st.columns(5)
         k[0].metric("Daya perangkat listrik saat ini", f"{cur['power_w']:.0f} W")
-        k[1].metric("Energi terpakai", f"{total:.4f} kWh")
+        k[1].metric("Estimasi energi terpakai", f"{total:.4f} kWh")
         k[2].metric("Estimasi biaya", rp(cost))
-        k[3].metric("Proyeksi 30 hari", f"{proj_kwh:.2f} kWh", help=f"≈ {rp(proj_kwh * P['tariff'])} · rata-rata {avg_w:.1f} W × 720 jam")
+        k[3].metric("Estimasi proyeksi 30 hari", f"{proj_kwh:.2f} kWh", help=f"≈ {rp(proj_kwh * P['tariff'])} · rata-rata {avg_w:.1f} W × 720 jam")
         k[4].metric("Energi terbuang (Boros)", f"{S.waste_kwh:.4f} kWh", delta=f"{pct:.0f}% dari total · {rp(waste_cost)}",
                     delta_color="inverse")
         st.caption(
             f"Asumsi: daya perangkat listrik {P['load_w']:.0f} W (dihitung hanya saat perangkat ON), tarif {rp(P['tariff'])}/kWh, "
             f"percepatan waktu {P['scale']}×. Ini estimasi simulasi, bukan pengukuran PLN / tagihan resmi."
         )
+        if P["scale"] != 1:
+            st.warning(f"⏩ Waktu dipercepat {P['scale']}× (hanya demo). Angka kWh dan biaya TIDAK mencerminkan waktu nyata.")
         a, b = st.columns([2, 1])
         with a:
             fig = go.Figure()
@@ -523,9 +509,21 @@ def main():
     [data-testid="stIconMaterial"], .material-symbols-rounded { font-family: 'Material Symbols Rounded' !important; }
     </style>
     """, unsafe_allow_html=True)
+    
+    st.markdown("""
+    <style>
+    [data-testid="stToast"] {
+        background-color: #e5484d;   /* warna latar */
+        color: white;                /* warna teks */
+        border: 2px solid #b91c1c;   /* garis tepi */
+    }
+    [data-testid="stToast"] * { color: white; }
+    </style>
+    """, unsafe_allow_html=True)
+
     col_logo, col_title = st.columns([1, 12], vertical_alignment="center")
     with col_logo:
-        st.image("images/logo.png", width=60)
+        st.image("python/images/logo.png", width=60)
     with col_title:
         st.title("VOLTRIX", anchor=False)
     st.subheader("Intelligent Energy Monitoring", anchor=False)
@@ -571,13 +569,15 @@ def main():
         notify = st.checkbox("Notifikasi pop-up ketika terdeteksi Boros", value=True)
 
         st.subheader("Perangkat listrik & tarif")
-        load_w = st.number_input("Daya perangkat listrik (W) — asumsi", 1.0, 5000.0, 60.0, step=5.0,
+        load_w = st.number_input("Daya perangkat listrik (W) — asumsi", 1.0, 5000.0, 5.0, step=5.0,
                                  help="Daya nominal perangkat listrik. Dipakai hanya saat perangkat ON.")
         load_thr = st.number_input("Ambang perangkat listrik ON (ADC light_load)", 0, 4095, 2000, step=50,
                                    help="Sesuaikan dengan pembacaan LDR perangkat listrik pada rangkaianmu.")
         tariff = st.number_input("Tarif (Rp/kWh)", 0.0, 10000.0, 1444.70, step=10.0)
-        scale = st.slider("Percepatan waktu energi (×)", 1, 600, 60,
-                          help="Seperti Stage 2 (60×) agar kWh terlihat berubah saat demo.")
+        scale = st.slider("Percepatan waktu energi (×)", 1, 600,
+                  60 if mode == "Simulasi" else 1,
+                  key=f"scale_{mode}",
+                  help="Live: biarkan 1× agar kWh sesuai waktu nyata. Simulasi/demo: boleh dipercepat.")
 
         st.subheader("Model")
         model_path = st.text_input("Path model.pkl", "model.pkl")
