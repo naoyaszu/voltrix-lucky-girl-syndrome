@@ -30,7 +30,7 @@ def img_b64(path):
 # KONFIGURASI UMUM
 # ----------------------------------------------------------------------------
 TZ = ZoneInfo("Asia/Jakarta")
-FEATURES = ["temp", "hum", "light_room", "light_load", "motion", "idle_sec"]
+FEATURES = ["temp", "hum", "hum", "light_room", "light_load", "motion", "idle_sec"]
 LABELS = ["Hemat", "Normal", "Boros"]
 COLORS = {"Hemat": "#22a06b", "Normal": "#3b82f6", "Boros": "#e5484d", "N/A": "#8a8f98"}
 ALERT_LABEL = "Boros"
