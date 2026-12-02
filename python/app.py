@@ -540,10 +540,10 @@ def main():
                                        "Normal": "Normal",
                                        "Boros": "Boros"}[s])
         else:
-            host = st.text_input("Broker", secret("MQTT_HOST", "broker.hivemq.com"))
+            host = st.text_input("Broker", secret("MQTT_HOST", "10.187.9.244"))
             port = st.number_input("Port", 1, 65535, int(secret("MQTT_PORT", 1883)))
-            topic = st.text_input("Topic", secret("MQTT_TOPIC", "voltrix/sensor"))
-            user = st.text_input("Username", secret("MQTT_USER", ""))
+            topic = st.text_input("Topic", secret("MQTT_TOPIC", "voltrix/prediction"))
+            user = st.text_input("Username", secret("MQTT_USER", "voltrix_user"))
             pwd = st.text_input("Password", secret("MQTT_PASS", ""), type="password")
             tls = st.checkbox("TLS (HiveMQ Cloud: port 8883)", value=int(port) == 8883)
             try:
