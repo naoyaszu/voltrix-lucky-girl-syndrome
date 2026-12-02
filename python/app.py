@@ -129,6 +129,7 @@ def gen_features(rng, label, idle=None, motion=None):
 
     # Obstacle ditambahkan agar sesuai dengan fitur model VOLTRIX
     obstacle = int(motion == 1)
+    load, room = 4095 - load, 4095 - room
 
     return {
         "temp": round(float(temp), 1),
@@ -386,7 +387,7 @@ def ingest(raw, ts, bundle, P):
     dt = min(ts - S.last_ts, 30.0) if S.last_ts else 0.0
     S.last_ts = ts
 
-    load_on = feats["light_load"] >= P["load_thr"]
+    load_on = feats["light_load"] <= P["load_thr"]
     power_w = P["load_w"] if load_on else 0.0
 
     d_kwh = power_w * dt * P["scale"] / 3.6e6
@@ -588,7 +589,7 @@ def render(mode, bundle, P, window, source):
             "Status perangkat listrik",
             "ON" if cur["load_on"] else "OFF",
             help=f"light_load = {cur['light_load']:.0f} "
-            f"(ambang ON ≥ {P['load_thr']})"
+            f"(ambang ON ≤ {P['load_thr']})"
         )
 
         m[2].metric(
@@ -1094,7 +1095,7 @@ def main():
         load_thr = st.number_input(
             "Ambang perangkat listrik ON (ADC light_load)",
             0, 4095, 2000, step=50,
-            help="Sesuaikan dengan pembacaan LDR perangkat listrik pada rangkaianmu."
+            help="LDR: makin terang, nilai makin keci"
         )
 
         tariff = st.number_input(
