@@ -14,7 +14,7 @@ MODEL_DIR = PROJECT_ROOT / "models"
 MODEL_FILE = MODEL_DIR / "voltrix_model.pkl"
 
 # Konfigurasi MQTT
-MQTT_BROKER = "10.187.9.244"
+MQTT_BROKER = "10.235.44.244"
 MQTT_PORT = 1883
 MQTT_USERNAME = "voltrix_user"
 MQTT_PASSWORD = "voltrixluckygirlsyndrome"
