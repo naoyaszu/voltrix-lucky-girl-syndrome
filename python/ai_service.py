@@ -19,7 +19,7 @@ if not GEMINI_API_KEY:
 
 client_ai = genai.Client(api_key=GEMINI_API_KEY)
 
-MQTT_BROKER = "10.235.44.244"
+MQTT_BROKER = "192.168.137.204"
 MQTT_PORT = 1883
 MQTT_USERNAME = "voltrix_user"
 
@@ -27,12 +27,17 @@ MQTT_USERNAME = "voltrix_user"
 MQTT_PASSWORD = os.getenv("MQTT_PASSWORD")
 
 MQTT_PREDICTION_TOPIC = "voltrix/LUCKYGIRLSYNDROME/prediction"
+MQTT_INSIGHT_TOPIC = "voltrix/LUCKYGIRLSYNDROME/insight"
+
+MQTT_CHAT_REQUEST_TOPIC = "voltrix/LUCKYGIRLSYNDROME/chat/request"
+MQTT_CHAT_RESPONSE_TOPIC = "voltrix/LUCKYGIRLSYNDROME/chat/response"
 
 # Minimal jeda antar-request Gemini
 MIN_INTERVAL = 60
 
 last_label = None
 last_request_time = 0
+latest_sensor_data = {}
 
 
 # ==========================================
@@ -76,6 +81,37 @@ def generate_insight(data):
 
 
 # ==========================================
+# VOLTRIX AI CHATBOT
+# ==========================================
+
+def generate_chat_response(messages, sensor_data):
+    prompt = f"""
+    Kamu adalah VOLTRIX AI Assistant, asisten pintar
+    untuk membantu pengguna memahami penggunaan energi.
+
+    DATA SENSOR DAN PREDIKSI TERBARU:
+    {json.dumps(sensor_data, ensure_ascii=False)}
+
+    RIWAYAT PERCAKAPAN:
+    {json.dumps(messages, ensure_ascii=False)}
+
+    Aturan:
+    - Jawab dalam bahasa Indonesia yang natural.
+    - Gunakan data sensor dan prediksi sebagai konteks.
+    - Jangan mengarang nilai sensor.
+    - Jangan mengubah hasil klasifikasi Machine Learning.
+    - Berikan saran penghematan energi yang relevan.
+    - Jika data tidak tersedia, katakan dengan jujur.
+    """
+
+    response = client_ai.models.generate_content(
+        model="gemini-3.5-flash-lite",
+        contents=prompt
+    )
+
+    return response.text
+
+# ==========================================
 # MQTT CALLBACK
 # ==========================================
 
@@ -84,16 +120,45 @@ def on_connect(client, userdata, flags, reason_code, properties):
         print("AI Service terhubung ke MQTT!")
         client.subscribe(MQTT_PREDICTION_TOPIC, qos=1)
         print("Subscribe:", MQTT_PREDICTION_TOPIC)
-        print("Menunggu hasil prediksi ML...\n")
+
+        client.subscribe(MQTT_CHAT_REQUEST_TOPIC, qos=1)
+        print("Subscribe:", MQTT_CHAT_REQUEST_TOPIC)
+
+        print("Menunggu hasil prediksi ML dan pertanyaan chat...\n")
     else:
         print("MQTT gagal. Kode:", reason_code)
 
 
 def on_message(client, userdata, msg):
-    global last_label, last_request_time
+    global last_label, last_request_time, latest_sensor_data
 
     try:
         data = json.loads(msg.payload.decode("utf-8"))
+
+        # Proses pertanyaan dari chatbox
+        if msg.topic == MQTT_CHAT_REQUEST_TOPIC:
+            messages = data.get("messages", [])
+
+            answer = generate_chat_response(
+                messages,
+                latest_sensor_data
+            )
+
+            response_payload = {
+                "response": answer
+            }
+
+            client.publish(
+                MQTT_CHAT_RESPONSE_TOPIC,
+                json.dumps(response_payload, ensure_ascii=False),
+                qos=1
+            )
+
+            print("Pertanyaan chat dijawab Gemini.")
+            return
+
+        # Simpan data prediksi terbaru untuk konteks chatbot
+        latest_sensor_data = data
 
         label = data.get("label")
 
@@ -124,6 +189,29 @@ def on_message(client, userdata, msg):
         print("\n========== VOLTRIX AI INSIGHT ==========")
         print(insight)
         print("========================================\n")
+
+	# Kirim AI Insight ke dashboard melalui MQTT
+        insight_payload = {
+            "label": label,
+            "insight": insight,
+            "generated_at": int(time.time())
+        }
+
+        result = client.publish(
+            MQTT_INSIGHT_TOPIC,
+            json.dumps(insight_payload, ensure_ascii=False),
+            qos=1,
+            retain=True
+        )
+
+        if result.rc == mqtt.MQTT_ERR_SUCCESS:
+            print("AI Insight berhasil dikirim ke dashboard!")
+            print("Topic:", MQTT_INSIGHT_TOPIC)
+        else:
+            print("Gagal mengirim AI Insight ke MQTT.")
+
+
+
 
     except Exception as error:
         print("AI Insight gagal:", error)
@@ -169,3 +257,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
