@@ -1,3 +1,4 @@
+from http import client
 import json
 import os
 import queue
@@ -247,15 +248,17 @@ def get_mqtt(host, port, topic, user, pwd, tls):
 
         if code == 0:
             client.subscribe(topic)
+            client.subscribe("voltrix/LUCKYGIRLSYNDROME/insight")
+            client.subscribe("voltrix/LUCKYGIRLSYNDROME/chat/response")
 
     def on_disconnect(client, userdata, *a):
         src.connected = False
 
     def on_message(client, userdata, msg):
-        try:
-            src.q.put_nowait((time.time(), msg.payload))
-        except queue.Full:
-            pass
+      try:
+         src.q.put_nowait((time.time(), msg.topic, msg.payload))
+      except queue.Full:
+         pass
 
     c.on_connect = on_connect
     c.on_disconnect = on_disconnect
@@ -458,13 +461,28 @@ def pull_data(mode, scenario, source, bundle, P):
 
     while True:
         try:
-            ts, payload = source.q.get_nowait()
+            ts, received_topic, payload = source.q.get_nowait()
         except queue.Empty:
             break
 
         try:
             raw = json.loads(payload.decode("utf-8"))
+            if received_topic == "voltrix/LUCKYGIRLSYNDROME/insight":
+                if raw.get("insight"):
+                    S.ai_insight = raw["insight"]
+                    S.ai_insight_label = raw.get("label")
+                    S.ai_insight_time = raw.get("generated_at", ts)
+                continue
 
+            if received_topic == "voltrix/LUCKYGIRLSYNDROME/chat/response":
+                answer = raw.get("response")
+                if answer:
+                    S.chat_history.append({
+                      "role": "assistant",
+                      "content": answer
+                    })
+                continue
+            
             missing = [
                 k for k in FEATURES
                 if k not in raw
@@ -505,6 +523,14 @@ def style(fig, h=320):
 
 def render(mode, bundle, P, window, source):
     S = st.session_state
+    if "ai_insight" not in S:
+        S.ai_insight = None
+        S.ai_insight_label = None
+        S.ai_insight_time = None
+
+    if "chat_history" not in S:
+        S.chat_history = []
+
 
     if not S.history:
         if mode == "MQTT":
@@ -603,11 +629,12 @@ def render(mode, bundle, P, window, source):
         f"· total sampel: {len(df)}"
     )
 
-    tab1, tab2, tab3, tab4 = st.tabs([
+    tab1, tab2, tab3, tab4, tab5 = st.tabs([
         "Real-time",
         "Energi & Biaya",
         "Riwayat Peringatan",
-        "Data & Model"
+        "Data & Model",
+        "VOLTRIX AI"
     ])
 
     # ---------- TAB 1 ----------
@@ -933,6 +960,53 @@ def render(mode, bundle, P, window, source):
                 "dashboard memprediksi dengan model.pkl lokal."
             )
 
+    # ---------- TAB 5: AI ASSISTANT ----------
+    with tab5:
+        st.subheader("VOLTRIX AI")
+
+        if S.ai_insight:
+            if S.ai_insight_label:
+                st.caption(
+                    f"Berdasarkan prediksi ML: {S.ai_insight_label}"
+                )
+
+            st.markdown(S.ai_insight)
+        else:
+            st.info("Menunggu AI Insight dari Gemini...")
+
+        st.divider()
+
+        st.subheader("Tanya VOLTRIX AI")
+
+        for message in S.chat_history:
+            with st.chat_message(message["role"]):
+                st.markdown(message["content"])
+
+        user_prompt = st.chat_input(
+            "Tanyakan sesuatu tentang penggunaan energi..."
+        )
+
+        if user_prompt:
+            S.chat_history.append({
+                "role": "user",
+                "content": user_prompt
+            })
+
+            if source and source.connected and source.client:
+                payload = {
+                    "messages": S.chat_history
+                }
+
+                result = source.client.publish(
+                    "voltrix/LUCKYGIRLSYNDROME/chat/request",
+                    json.dumps(payload, ensure_ascii=False),
+                    qos=1
+                )
+
+                if result.rc != 0:
+                    st.error("Gagal mengirim pertanyaan ke AI.")
+            else:
+                st.error("MQTT belum terhubung.")
 
 # ----------------------------------------------------------------------------
 # MAIN
@@ -1006,7 +1080,7 @@ def main():
             # KONFIGURASI MQTT VOLTRIX
             host = st.text_input(
                 "Broker",
-                secret("MQTT_HOST", "10.187.9.244")
+                secret("MQTT_HOST", "192.168.137.204")
             )
 
             port = st.number_input(
@@ -1018,7 +1092,7 @@ def main():
 
             topic = st.text_input(
                 "Topic",
-                secret("MQTT_TOPIC", "voltrix/prediction")
+                secret("MQTT_TOPIC", "voltrix/LUCKYGIRLSYNDROME/prediction")
             )
 
             user = st.text_input(
@@ -1171,3 +1245,4 @@ def main():
 
 
 main()
+
