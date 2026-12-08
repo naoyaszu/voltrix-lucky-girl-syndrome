@@ -1,0 +1,15 @@
+
+#ifndef SECRETS_H
+#define SECRETS_H
+
+// WiFi Configuration
+#define WIFI_SSID "YOUR_WIFI_SSID"
+#define WIFI_PASSWORD "YOUR_WIFI_PASSWORD"
+
+// MQTT Configuration
+#define MQTT_SERVER "YOUR_BROKER_IP"
+#define MQTT_PORT 1883
+#define MQTT_USERNAME "YOUR_MQTT_USERNAME"
+#define MQTT_PASSWORD "YOUR_MQTT_PASSWORD"
+
+#endif
