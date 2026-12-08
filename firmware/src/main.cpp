@@ -82,8 +82,8 @@ U8G2_SSD1306_128X64_NONAME_F_HW_I2C oled(
 WiFiClient espClient;
 PubSubClient mqtt(espClient);
 
-const char* mqtt_server = "192.168.137.204";
-const int mqttPort = 1883;
+const char* mqtt_server = MQTT_SERVER;
+const int mqttPort = MQTT_PORT;
 
 const char* sensorTopic =
     "voltrix/LUCKYGIRLSYNDROME/sensor";
