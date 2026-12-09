@@ -427,27 +427,31 @@ void collectSensorData() {
         Serial.println("WARNING: DHT11 gagal dibaca.");
     }
 
-    // PIR
-    int motion = digitalRead(PIR_PIN);
+    
+// PIR MOTION SENSOR
+int motion = digitalRead(PIR_PIN);
 
-    if (motion == HIGH) {
-        lastMotionTime = millis();
-    }
+// FLYING FISH SENSOR
+int flyingFishRaw = digitalRead(FLYING_FISH_PIN);
+int obstacle = (flyingFishRaw == LOW) ? 1 : 0;
 
-    unsigned long idleSeconds =
-        (millis() - lastMotionTime) / 1000;
+// DUAL SENSOR DETECTION
+bool presenceDetected = (motion == HIGH || obstacle == 1);
 
-    doc["motion"] = motion;
-    doc["idle_sec"] = idleSeconds;
+// Reset idle time jika salah satu sensor mendeteksi
+if (presenceDetected) {
+    lastMotionTime = millis();
+}
 
-    // OBSTACLE SENSOR
-    int flyingFishRaw =
-        digitalRead(FLYING_FISH_PIN);
+// Hitung durasi tanpa deteksi
+unsigned long idleSeconds =
+    (millis() - lastMotionTime) / 1000;
 
-    int obstacle =
-        (flyingFishRaw == LOW) ? 1 : 0;
+// Kirim data sensor secara terpisah
+doc["motion"] = motion;
+doc["obstacle"] = obstacle;
+doc["idle_sec"] = idleSeconds;
 
-    doc["obstacle"] = obstacle;
 
     // LDR
     int lightRoom = analogRead(LDR_ROOM_PIN);
